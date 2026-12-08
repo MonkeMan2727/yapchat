@@ -24,16 +24,27 @@
 </head>
 <body class="bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 font-sans antialiased min-h-screen flex flex-col justify-center items-center p-4 selection:bg-zinc-900 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900">
 
-    <!-- Toast Notification Banner (Replaces alert/confirm) -->
-    <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-medium shadow-lg opacity-0 pointer-events-none transition-opacity duration-200">
-        Notification
+    <!-- Toast Notification Banner -->
+    <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-medium lowercase shadow-lg opacity-0 pointer-events-none transition-opacity duration-200">
+        notification
     </div>
 
     <!-- VIEW 1: Minimalist Lobby Screen -->
-    <main id="lobbyView" class="w-full max-w-sm flex flex-col gap-4">
+    <main id="lobbyView" class="w-full max-w-sm flex flex-col gap-3">
         <div class="text-center mb-1">
             <h1 class="text-xl font-semibold tracking-tight lowercase">yapchat</h1>
         </div>
+
+        <!-- Username Input -->
+        <input 
+            type="text" 
+            id="usernameInput" 
+            placeholder="your username (optional)..." 
+            maxlength="18"
+            autocomplete="off"
+            spellcheck="false"
+            class="w-full px-4 py-3 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-center text-sm font-medium placeholder:lowercase placeholder:font-normal placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100 transition-all shadow-sm"
+        />
 
         <!-- Room Code Input -->
         <input 
@@ -43,11 +54,11 @@
             maxlength="24"
             autocomplete="off"
             spellcheck="false"
-            class="w-full px-4 py-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-center text-base font-medium tracking-wider lowercase placeholder:lowercase placeholder:tracking-normal placeholder:font-normal placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100 transition-all shadow-sm"
+            class="w-full px-4 py-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-center text-base font-medium tracking-wider uppercase placeholder:lowercase placeholder:tracking-normal placeholder:font-normal placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100 transition-all shadow-sm"
         />
 
         <!-- Two Action Buttons: Join / Create -->
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-2 gap-3 pt-1">
             <button 
                 id="joinBtn" 
                 type="button"
@@ -72,9 +83,9 @@
         <header class="px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between gap-2 shrink-0">
             <div class="flex items-center gap-2.5 min-w-0">
                 <span id="connectionDot" class="w-2 h-2 rounded-full bg-amber-400 shrink-0" title="connecting..."></span>
-                <h2 id="activeRoomTitle" class="text-sm font-semibold tracking-wider lowercase truncate">room</h2>
+                <h2 id="activeRoomTitle" class="text-sm font-semibold tracking-wider uppercase truncate">ROOM</h2>
                 <span id="roleBadge" class="px-2 py-0.5 rounded-full text-[11px] font-medium lowercase bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 shrink-0">
-                    npc
+                    yapper
                 </span>
             </div>
 
@@ -118,7 +129,7 @@
             />
             <button 
                 type="submit" 
-                aria-label="Send message"
+                aria-label="send message"
                 class="p-2.5 rounded-2xl bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-zinc-200 text-white dark:text-zinc-900 transition-all active:scale-95 cursor-pointer shrink-0"
             >
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -136,7 +147,7 @@
             roomCode: '',
             isHost: false,
             userId: 'user_' + Math.random().toString(36).substring(2, 8),
-            shortName: 'yapper-' + Math.floor(100 + Math.random() * 900),
+            defaultName: 'yapper-' + Math.floor(100 + Math.random() * 900),
             messages: [], // { id, senderId, senderName, text, timestamp, isHostMsg }
             peers: new Set(),
             roomInstance: null,
@@ -144,12 +155,13 @@
             deleteAction: null,
             clearAction: null,
             syncAction: null,
-            localChannel: null // BroadcastChannel for instant same-browser/sandbox communication
+            localChannel: null
         };
 
         // DOM Elements
         const lobbyView = document.getElementById('lobbyView');
         const chatView = document.getElementById('chatView');
+        const usernameInput = document.getElementById('usernameInput');
         const roomCodeInput = document.getElementById('roomCodeInput');
         const joinBtn = document.getElementById('joinBtn');
         const createBtn = document.getElementById('createBtn');
@@ -166,179 +178,37 @@
 
         let toastTimer = null;
 
+        // Restore saved username from localStorage if available
+        try {
+            const savedUsername = localStorage.getItem('yapchat_username');
+            if (savedUsername) {
+                usernameInput.value = savedUsername;
+            }
+        } catch (e) {
+            console.warn('localStorage unavailable:', e);
+        }
+
+        function getActiveUsername() {
+            const custom = usernameInput.value.trim();
+            return custom || state.defaultName;
+        }
+
         /**
-         * Displays a subtle floating notification without using alert()
+         * Displays a subtle floating notification
          */
         function showToast(msg) {
             toastEl.textContent = msg.toLowerCase();
             toastEl.classList.remove('opacity-0');
+            toastEl.classList.add('opacity-100');
             clearTimeout(toastTimer);
             toastTimer = setTimeout(() => {
+                toastEl.classList.remove('opacity-100');
                 toastEl.classList.add('opacity-0');
-            }, 2500);
+            }, 2400);
         }
 
         /**
-         * Sanitizes and validates the entered room code
-         */
-        function getValidRoomCode() {
-            const raw = roomCodeInput.value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
-            if (!raw) {
-                showToast('drop a room code first bestie');
-                roomCodeInput.focus();
-                return null;
-            }
-            return raw;
-        }
-
-        /**
-         * Initializes room connection (Host or Guest)
-         */
-        function enterRoom(asHost) {
-            const code = getValidRoomCode();
-            if (!code) return;
-
-            state.roomCode = code;
-            state.isHost = asHost;
-            state.messages = [];
-            state.peers.clear();
-
-            // Configure UI for Host vs Guest
-            activeRoomTitle.textContent = code;
-            if (asHost) {
-                roleBadge.textContent = 'admin';
-                roleBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-medium bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shrink-0';
-                clearAllBtn.classList.remove('hidden');
-            } else {
-                roleBadge.textContent = 'yapper';
-                roleBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 shrink-0';
-                clearAllBtn.classList.add('hidden');
-            }
-
-            // Switch Views
-            lobbyView.classList.add('hidden');
-            chatView.classList.remove('hidden');
-            messagesContainer.innerHTML = '';
-
-            // Add subtle system notice
-            addSystemMessage(
-                asHost
-                    ? `you cooked "${code}". you have full admin perms to delete sus messages.`
-                    : `pulled up to "${code}" on local wi-fi. no cap.`
-            );
-
-            // Connect via BroadcastChannel + WebRTC local signaling
-            setupNetworking(code);
-            messageInput.focus();
-        }
-
-        /**
-         * Configures BroadcastChannel + WebRTC local-network data channels (with sandbox fallback)
-         */
-        async function setupNetworking(code) {
-            // 1. Always initialize BroadcastChannel first (works offline and inside restricted Canvas iframes)
-            try {
-                state.localChannel = new BroadcastChannel('local_room_' + code);
-                state.localChannel.onmessage = (event) => {
-                    const { type, payload } = event.data;
-                    if (type === 'chatMsg') receiveMessage(payload);
-                    if (type === 'delMsg') removeMessageById(payload);
-                    if (type === 'clrChat') {
-                        state.messages = [];
-                        renderMessages();
-                        addSystemMessage('admin nuked the chat.');
-                    }
-                    if (type === 'reqSync' && state.isHost) {
-                        state.localChannel.postMessage({ type: 'syncHist', payload: state.messages });
-                    }
-                    if (type === 'syncHist' && !state.isHost) {
-                        state.messages = payload;
-                        renderMessages();
-                    }
-                };
-
-                if (!state.isHost) {
-                    state.localChannel.postMessage({ type: 'reqSync' });
-                }
-            } catch (e) {
-                console.warn('BroadcastChannel unavailable:', e);
-            }
-
-            // 2. Attempt WebRTC P2P signaling for cross-device Wi-Fi chat when hosted outside restricted sandboxes
-            try {
-                const { joinRoom } = await import('https://esm.sh/trystero@0.20.0/nostr');
-                const config = { appId: 'minimal-local-wifi-chat-v1' };
-                const room = joinRoom(config, 'room_' + code);
-                state.roomInstance = room;
-
-                // Create typed peer actions
-                const [sendMsg, getMsg] = room.makeAction('chatMsg');
-                const [sendDelete, getDelete] = room.makeAction('delMsg');
-                const [sendClear, getClear] = room.makeAction('clrChat');
-                const [sendSync, getSync] = room.makeAction('syncHist');
-
-                state.sendAction = sendMsg;
-                state.deleteAction = sendDelete;
-                state.clearAction = sendClear;
-                state.syncAction = sendSync;
-
-                // Mark connected
-                connectionDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
-                connectionDot.title = 'connected to local p2p mesh';
-                updatePeerCount();
-
-                // Listen for peers joining on the same Wi-Fi
-                room.onPeerJoin((peerId) => {
-                    state.peers.add(peerId);
-                    updatePeerCount();
-                    // If we are the host, send current message history to the newly joined device
-                    if (state.isHost && state.messages.length > 0) {
-                        sendSync(state.messages, peerId);
-                    }
-                });
-
-                // Listen for peers leaving
-                room.onPeerLeave((peerId) => {
-                    state.peers.delete(peerId);
-                    updatePeerCount();
-                });
-
-                // Incoming chat message
-                getMsg((data, peerId) => {
-                    receiveMessage(data);
-                });
-
-                // Host deleted a specific message
-                getDelete((msgId, peerId) => {
-                    removeMessageById(msgId);
-                });
-
-                // Host cleared the entire room
-                getClear((_, peerId) => {
-                    state.messages = [];
-                    renderMessages();
-                    addSystemMessage('admin nuked the chat.');
-                });
-
-                // Guest receives initial history sync from Host
-                getSync((history, peerId) => {
-                    if (!state.isHost && Array.isArray(history)) {
-                        state.messages = history;
-                        renderMessages();
-                    }
-                });
-
-            } catch (err) {
-                // Gracefully fall back to local tab mode when external WebSockets are blocked by the preview sandbox
-                connectionDot.className = 'w-2 h-2 rounded-full bg-amber-500';
-                connectionDot.title = 'preview sandbox mode (local browser tabs only)';
-                updatePeerCount();
-                addSystemMessage('sandbox mode: external websockets are blocked in this preview, so yapping works across tabs on this device. host this file to yap across your wi-fi.');
-            }
-        }
-
-        /**
-         * Updates the online peer counter
+         * Updates the peer counter badge
          */
         function updatePeerCount() {
             const total = state.peers.size + 1;
@@ -346,173 +216,283 @@
         }
 
         /**
-         * Sends a new chat message to all peers in the room
+         * Renders a subtle system notice in the chat stream
          */
-        function handleSendMessage(e) {
-            e.preventDefault();
-            const text = messageInput.value.trim();
-            if (!text) return;
-
-            const msgObj = {
-                id: 'msg_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
-                senderId: state.userId,
-                senderName: state.isHost ? 'admin' : state.shortName,
-                text: text,
-                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }).toLowerCase(),
-                isHostMsg: state.isHost
-            };
-
-            // Add locally
-            receiveMessage(msgObj);
-
-            // Broadcast to Wi-Fi peers
-            if (state.sendAction) {
-                state.sendAction(msgObj);
-            }
-            if (state.localChannel) {
-                state.localChannel.postMessage({ type: 'chatMsg', payload: msgObj });
-            }
-
-            messageInput.value = '';
-        }
-
-        /**
-         * Adds a message if it hasn't already been rendered
-         */
-        function receiveMessage(msgObj) {
-            if (state.messages.some(m => m.id === msgObj.id)) return;
-            state.messages.push(msgObj);
-            appendMessageElement(msgObj);
-            scrollToBottom();
-        }
-
-        /**
-         * Host action: deletes a message for everyone in the room
-         */
-        function hostDeleteMessage(msgId) {
-            if (!state.isHost) return;
-            removeMessageById(msgId);
-            if (state.deleteAction) {
-                state.deleteAction(msgId);
-            }
-            if (state.localChannel) {
-                state.localChannel.postMessage({ type: 'delMsg', payload: msgId });
-            }
-        }
-
-        /**
-         * Host action: clears all messages for everyone
-         */
-        function hostClearAllMessages() {
-            if (!state.isHost) return;
-            state.messages = [];
-            renderMessages();
-            addSystemMessage('you nuked the chat.');
-            if (state.clearAction) {
-                state.clearAction(true);
-            }
-            if (state.localChannel) {
-                state.localChannel.postMessage({ type: 'clrChat' });
-            }
-        }
-
-        /**
-         * Removes a specific message from state and DOM
-         */
-        function removeMessageById(msgId) {
-            state.messages = state.messages.filter(m => m.id !== msgId);
-            const el = document.getElementById(msgId);
-            if (el) el.remove();
-        }
-
-        /**
-         * Re-renders all messages cleanly
-         */
-        function renderMessages() {
-            messagesContainer.innerHTML = '';
-            state.messages.forEach(msg => appendMessageElement(msg));
-            scrollToBottom();
-        }
-
-        /**
-         * Creates and appends a single message bubble
-         */
-        function appendMessageElement(msg) {
-            const isMine = msg.senderId === state.userId;
-
-            const wrapper = document.createElement('div');
-            wrapper.id = msg.id;
-            wrapper.className = `group flex flex-col max-w-[82%] ${isMine ? 'self-end items-end' : 'self-start items-start'}`;
-
-            // Sender + Timestamp metadata
-            const meta = document.createElement('div');
-            meta.className = 'flex items-center gap-1.5 mb-1 px-1 text-[11px] text-zinc-400 dark:text-zinc-500';
-            meta.textContent = `${isMine ? 'you' : msg.senderName} · ${msg.timestamp}`;
-
-            // Bubble + Host Delete Button row
-            const bubbleRow = document.createElement('div');
-            bubbleRow.className = `flex items-center gap-1.5 ${isMine ? 'flex-row-reverse' : 'flex-row'}`;
-
-            const bubble = document.createElement('div');
-            bubble.className = isMine
-                ? 'px-3.5 py-2.5 rounded-2xl rounded-br-sm bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-sm break-words leading-relaxed'
-                : 'px-3.5 py-2.5 rounded-2xl rounded-bl-sm bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm break-words leading-relaxed';
-            bubble.textContent = msg.text;
-
-            bubbleRow.appendChild(bubble);
-
-            // If current user is the Host, add message management (delete) button to every message
-            if (state.isHost) {
-                const delBtn = document.createElement('button');
-                delBtn.type = 'button';
-                delBtn.title = 'delete message';
-                delBtn.ariaLabel = 'delete message';
-                delBtn.className = 'opacity-60 sm:opacity-0 group-hover:opacity-100 focus:opacity-100 p-1.5 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50 transition-all cursor-pointer shrink-0';
-                delBtn.innerHTML = `
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <polyline points="3 6 5 6 21 6"></polyline>
-                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                    </svg>
-                `;
-                delBtn.addEventListener('click', () => hostDeleteMessage(msg.id));
-                bubbleRow.appendChild(delBtn);
-            }
-
-            wrapper.appendChild(meta);
-            wrapper.appendChild(bubbleRow);
-            messagesContainer.appendChild(wrapper);
-        }
-
-        /**
-         * Appends a minimalist centered system message
-         */
-        function addSystemMessage(text) {
-            const sys = document.createElement('div');
-            sys.className = 'self-center text-center text-[11px] lowercase text-zinc-400 dark:text-zinc-500 bg-zinc-100/70 dark:bg-zinc-800/50 px-3 py-1 rounded-full my-1';
-            sys.textContent = text.toLowerCase();
-            messagesContainer.appendChild(sys);
-            scrollToBottom();
-        }
-
-        /**
-         * Scrolls chat window to latest message
-         */
-        function scrollToBottom() {
+        function appendSystemNotice(text) {
+            const el = document.createElement('div');
+            el.className = 'text-center text-[11px] lowercase text-zinc-400 dark:text-zinc-500 py-1 select-none';
+            el.textContent = text.toLowerCase();
+            messagesContainer.appendChild(el);
             messagesContainer.scrollTop = messagesContainer.scrollHeight;
         }
 
         /**
-         * Leaves the current room and cleans up peer connections
+         * Formats timestamp in lowercase (e.g., "9:34 am")
+         */
+        function formatTime(ts) {
+            return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+        }
+
+        /**
+         * Renders all messages in the message container
+         */
+        function renderMessages() {
+            messagesContainer.innerHTML = '';
+
+            if (state.messages.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'my-auto text-center text-xs lowercase text-zinc-400 dark:text-zinc-500 select-none';
+                empty.textContent = state.isHost
+                    ? 'you cooked this room. say something or delete sus messages.'
+                    : 'no yapping yet. break the ice.';
+                messagesContainer.appendChild(empty);
+                return;
+            }
+
+            state.messages.forEach((msg) => {
+                const isMine = msg.senderId === state.userId;
+
+                const row = document.createElement('div');
+                row.className = `flex flex-col max-w-[82%] ${isMine ? 'self-end items-end' : 'self-start items-start'}`;
+
+                // Sender meta row
+                const meta = document.createElement('div');
+                meta.className = 'flex items-center gap-1.5 mb-1 px-1 text-[11px] text-zinc-400 dark:text-zinc-500';
+                const nameSpan = document.createElement('span');
+                nameSpan.textContent = isMine ? `${msg.senderName} (you)` : msg.senderName;
+                meta.appendChild(nameSpan);
+
+                if (msg.isHostMsg) {
+                    const hostTag = document.createElement('span');
+                    hostTag.className = 'px-1.5 py-0.2 rounded bg-zinc-200/70 dark:bg-zinc-800 text-[10px] lowercase text-zinc-600 dark:text-zinc-300';
+                    hostTag.textContent = 'admin';
+                    meta.appendChild(hostTag);
+                }
+
+                const timeSpan = document.createElement('span');
+                timeSpan.textContent = formatTime(msg.timestamp);
+                meta.appendChild(timeSpan);
+
+                // Bubble + optional host delete button
+                const bubbleWrap = document.createElement('div');
+                bubbleWrap.className = `flex items-center gap-1.5 ${isMine ? 'flex-row-reverse' : 'flex-row'}`;
+
+                const bubble = document.createElement('div');
+                bubble.className = isMine
+                    ? 'px-3.5 py-2 rounded-2xl rounded-br-sm bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-sm break-words'
+                    : 'px-3.5 py-2 rounded-2xl rounded-bl-sm bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm break-words';
+                bubble.textContent = msg.text;
+                bubbleWrap.appendChild(bubble);
+
+                // Host moderation: delete individual message button
+                if (state.isHost) {
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.title = 'delete message for everyone';
+                    delBtn.className = 'p-1.5 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer shrink-0';
+                    delBtn.innerHTML = `
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="3 6 5 6 21 6"></polyline>
+                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                            <path d="M10 11v6"></path>
+                            <path d="M14 11v6"></path>
+                        </svg>
+                    `;
+                    delBtn.addEventListener('click', () => hostDeleteMessage(msg.id));
+                    bubbleWrap.appendChild(delBtn);
+                }
+
+                row.appendChild(meta);
+                row.appendChild(bubbleWrap);
+                messagesContainer.appendChild(row);
+            });
+
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        /**
+         * Broadcasts a payload across both BroadcastChannel and WebRTC peers
+         */
+        function broadcastEvent(type, payload) {
+            if (state.localChannel) {
+                state.localChannel.postMessage({ type, payload, senderId: state.userId });
+            }
+            if (type === 'chat' && state.sendAction) {
+                state.sendAction(payload);
+            } else if (type === 'delete' && state.deleteAction) {
+                state.deleteAction(payload);
+            } else if (type === 'clear' && state.clearAction) {
+                state.clearAction(payload);
+            } else if (type === 'sync' && state.syncAction) {
+                state.syncAction(payload);
+            }
+        }
+
+        /**
+         * Handles incoming events from peers
+         */
+        function handleIncomingEvent(type, payload) {
+            if (type === 'chat') {
+                if (!state.messages.some(m => m.id === payload.id)) {
+                    state.messages.push(payload);
+                    renderMessages();
+                }
+            } else if (type === 'delete') {
+                const before = state.messages.length;
+                state.messages = state.messages.filter(m => m.id !== payload.id);
+                if (state.messages.length !== before) {
+                    renderMessages();
+                    if (!state.isHost) {
+                        showToast('admin deleted a message');
+                    }
+                }
+            } else if (type === 'clear') {
+                state.messages = [];
+                renderMessages();
+                if (!state.isHost) {
+                    showToast('admin nuked the chat');
+                }
+            } else if (type === 'sync') {
+                if (!state.isHost && Array.isArray(payload.messages)) {
+                    state.messages = payload.messages;
+                    renderMessages();
+                }
+            } else if (type === 'presence') {
+                state.peers.add(payload.userId);
+                updatePeerCount();
+                if (state.isHost) {
+                    broadcastEvent('sync', { messages: state.messages });
+                }
+            } else if (type === 'leave') {
+                state.peers.delete(payload.userId);
+                updatePeerCount();
+            }
+        }
+
+        /**
+         * Connects to the room via BroadcastChannel + WebRTC (Trystero)
+         */
+        async function connectNetworking(roomCode) {
+            // 1. Setup same-browser/tab BroadcastChannel immediately
+            state.localChannel = new BroadcastChannel(`yapchat_room_${roomCode}`);
+            state.localChannel.onmessage = (event) => {
+                const { type, payload, senderId } = event.data || {};
+                if (!senderId || senderId === state.userId) return;
+                state.peers.add(senderId);
+                updatePeerCount();
+                handleIncomingEvent(type, payload);
+            };
+            state.localChannel.postMessage({
+                type: 'presence',
+                payload: { userId: state.userId },
+                senderId: state.userId
+            });
+
+            // 2. Attempt full cross-device Wi-Fi WebRTC signaling via Trystero
+            try {
+                const { joinRoom } = await import('https://esm.sh/trystero@0.20.1/nostr');
+                const room = joinRoom({ appId: 'yapchat-local-wifi-v1' }, roomCode);
+                state.roomInstance = room;
+
+                const [sendChat, getChat] = room.makeAction('chat');
+                const [sendDel, getDel] = room.makeAction('delete');
+                const [sendClear, getClear] = room.makeAction('clear');
+                const [sendSync, getSync] = room.makeAction('sync');
+
+                state.sendAction = sendChat;
+                state.deleteAction = sendDel;
+                state.clearAction = sendClear;
+                state.syncAction = sendSync;
+
+                getChat((data) => handleIncomingEvent('chat', data));
+                getDel((data) => handleIncomingEvent('delete', data));
+                getClear((data) => handleIncomingEvent('clear', data));
+                getSync((data) => handleIncomingEvent('sync', data));
+
+                room.onPeerJoin((peerId) => {
+                    state.peers.add(peerId);
+                    updatePeerCount();
+                    appendSystemNotice('someone pulled up to the room');
+                    if (state.isHost) {
+                        sendSync({ messages: state.messages }, peerId);
+                    }
+                });
+
+                room.onPeerLeave((peerId) => {
+                    state.peers.delete(peerId);
+                    updatePeerCount();
+                    appendSystemNotice('someone dipped');
+                });
+
+                connectionDot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+                connectionDot.title = 'connected on local wi-fi';
+            } catch (err) {
+                // Graceful fallback when running in restricted sandbox environments
+                connectionDot.className = 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
+                connectionDot.title = 'local tab preview mode';
+            }
+        }
+
+        /**
+         * Enters a room as either Host (create) or Guest (join)
+         */
+        async function enterRoom(asHost) {
+            const rawCode = roomCodeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (!rawCode) {
+                showToast('enter a room code first');
+                roomCodeInput.focus();
+                return;
+            }
+
+            state.roomCode = rawCode;
+            state.isHost = asHost;
+            state.messages = [];
+            state.peers.clear();
+
+            // Update UI headers & permissions
+            activeRoomTitle.textContent = rawCode;
+            if (asHost) {
+                roleBadge.textContent = 'admin';
+                roleBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-medium lowercase bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 shrink-0';
+                clearAllBtn.classList.remove('hidden');
+            } else {
+                roleBadge.textContent = 'yapper';
+                roleBadge.className = 'px-2 py-0.5 rounded-full text-[11px] font-medium lowercase bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 shrink-0';
+                clearAllBtn.classList.add('hidden');
+            }
+
+            updatePeerCount();
+            renderMessages();
+
+            // Switch views
+            lobbyView.classList.add('hidden');
+            chatView.classList.remove('hidden');
+            messageInput.focus();
+
+            await connectNetworking(rawCode);
+        }
+
+        /**
+         * Leaves the current room and cleans up connections
          */
         function leaveRoom() {
-            if (state.roomInstance) {
-                try { state.roomInstance.leave(); } catch (e) {}
-                state.roomInstance = null;
-            }
             if (state.localChannel) {
-                try { state.localChannel.close(); } catch (e) {}
+                state.localChannel.postMessage({
+                    type: 'leave',
+                    payload: { userId: state.userId },
+                    senderId: state.userId
+                });
+                state.localChannel.close();
                 state.localChannel = null;
             }
+
+            if (state.roomInstance) {
+                try {
+                    state.roomInstance.leave();
+                } catch (e) {}
+                state.roomInstance = null;
+            }
+
             state.sendAction = null;
             state.deleteAction = null;
             state.clearAction = null;
@@ -522,8 +502,53 @@
 
             chatView.classList.add('hidden');
             lobbyView.classList.remove('hidden');
-            roomCodeInput.value = '';
             roomCodeInput.focus();
+        }
+
+        /**
+         * Sends a new chat message
+         */
+        function handleSendMessage(e) {
+            e.preventDefault();
+            const text = messageInput.value.trim();
+            if (!text) return;
+
+            const msgObj = {
+                id: `${state.userId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                senderId: state.userId,
+                senderName: getActiveUsername(),
+                text,
+                timestamp: Date.now(),
+                isHostMsg: state.isHost
+            };
+
+            state.messages.push(msgObj);
+            renderMessages();
+            broadcastEvent('chat', msgObj);
+
+            messageInput.value = '';
+            messageInput.focus();
+        }
+
+        /**
+         * Host-only: deletes a single message for all peers
+         */
+        function hostDeleteMessage(messageId) {
+            if (!state.isHost) return;
+            state.messages = state.messages.filter(m => m.id !== messageId);
+            renderMessages();
+            broadcastEvent('delete', { id: messageId });
+        }
+
+        /**
+         * Host-only: wipes the entire room chat for all peers
+         */
+        function hostClearAllMessages() {
+            if (!state.isHost) return;
+            state.messages = [];
+            renderMessages();
+            broadcastEvent('clear', {});
+            showToast('nuked the chat');
         }
 
         // Event Listeners
@@ -532,6 +557,23 @@
         leaveBtn.addEventListener('click', leaveRoom);
         clearAllBtn.addEventListener('click', hostClearAllMessages);
         messageForm.addEventListener('submit', handleSendMessage);
+
+        // Save username to localStorage whenever changed
+        usernameInput.addEventListener('input', () => {
+            try {
+                const val = usernameInput.value.trim();
+                if (val) {
+                    localStorage.setItem('yapchat_username', val);
+                } else {
+                    localStorage.removeItem('yapchat_username');
+                }
+            } catch (e) {}
+        });
+
+        // Enforce capital letters and numbers only in room code input
+        roomCodeInput.addEventListener('input', () => {
+            roomCodeInput.value = roomCodeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        });
 
         // Allow pressing Enter in room code input to join quickly
         roomCodeInput.addEventListener('keydown', (e) => {
