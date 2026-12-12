@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>yapchat</title>
+        <link rel="stylesheet" href="style.css">
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Cantarell:wght@400;700&display=swap" rel="stylesheet">
+    </head>
+
+    <body>
+        <div id="navigator">
+            <div class="logo">
+                <h1>yapchat</h1>
+                <span id="connectionstatus">connecting...</span>
+            </div>
+
+            <button onclick="swapPage('chatroom')">chatroom</button>
+            <button onclick="swapPage('contacts')">contacts</button>
+            <button onclick="swapPage('settings')">settings</button>
+        </div>
+
+        <section id="chatroom">
+            <div class="chatheader">
+                <select id="contactselect"></select>
+                <button onclick="startCall()">video call</button>
+            </div>
+
+            <div id="messages" class="scroll"></div>
+
+            <form id="messagebox">
+                <input id="messageinput" maxlength="4000" autocomplete="off" placeholder="enter ur message...">
+                <button type="submit">send</button>
+            </form>
+        </section>
+
+        <section id="contacts" hidden>
+            <h2>contact requests</h2>
+            <div id="requestslist"></div>
+
+            <h2>your contacts</h2>
+            <div id="contactslist" class="scroll"></div>
+
+            <button id="addcontact" onclick="promptNewContact()">+ add contact</button>
+        </section>
+
+        <section id="settings" hidden>
+            <h2>your account</h2>
+            <p id="accountname"></p>
+            <p>your user ID</p>
+            <input id="accountid" readonly>
+            <button onclick="copyId()">copy ID</button>
+
+            <h2>notifications</h2>
+            <p>Receive system notifications for messages and incoming calls.</p>
+            <button onclick="enableNotifications()">enable notifications</button>
+            <p id="notificationstatus"></p>
+        </section>
+
+        <div id="overlay" hidden></div>
+
+        <div id="login" class="modal" hidden>
+            <h1>welcome to yapchat</h1>
+            <p>choose a username to get started</p>
+            <form id="loginform">
+                <input id="username" maxlength="24" placeholder="username" required>
+                <button type="submit">continue</button>
+            </form>
+        </div>
+
+        <div id="newcontact" class="modal" hidden>
+            <h2>add contact</h2>
+            <input id="newcontactid" placeholder="user ID">
+            <button onclick="addContact()">send request</button>
+            <button onclick="closeNewContact()">cancel</button>
+        </div>
+
+        <div id="incomingcall" class="modal" hidden>
+            <h2>incoming video call</h2>
+            <p id="callername"></p>
+            <div class="controls">
+                <button class="accept" onclick="acceptCall()">accept</button>
+                <button class="danger" onclick="hangUp()">decline</button>
+            </div>
+        </div>
+
+        <div id="callwindow" class="modal" hidden>
+            <h2 id="callstatus">calling...</h2>
+
+            <div id="videos">
+                <video id="remotevideo" autoplay playsinline></video>
+                <video id="localvideo" autoplay playsinline muted></video>
+            </div>
+
+            <div class="controls">
+                <button id="micbutton" onclick="toggleMic()">mute mic</button>
+                <button id="cambutton" onclick="toggleCamera()">camera off</button>
+                <button class="danger" onclick="hangUp()">end call</button>
+            </div>
+        </div>
+
+        <div id="toast" hidden></div>
+
+        <script src="script.js"></script>
+    </body>
+</html>
